@@ -1,0 +1,3 @@
+# Keep text files LF on every platform; the shell examples would break with
+# CRLF line endings on Linux and macOS.
+* text=auto eol=lf

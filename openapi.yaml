@@ -1,0 +1,933 @@
+openapi: 3.1.0
+
+info:
+  title: moeIT API — coverage, calendar, business days
+  version: "1.2.0"
+  summary: Zasięg i dojazd, kalendarz świąt oraz dni robocze w jednym API.
+  description: |
+    Publiczne, bezpłatne API z kilkoma małymi narzędziami. Każdy endpoint
+    działa osobno, bez klucza i bez rejestracji.
+
+    - `coverage` — czy adres mieści się w zasięgu i ile mniej więcej trwa dojazd.
+      Odległość liczona jest w linii prostej (haversine); czas dojazdu to szacunek.
+    - `calendar` — święta państwowe i kalendarz liturgiczny. Daty ruchome liczy
+      algorytm Wielkanocy, więc kalendarza nie trzeba uzupełniać co roku.
+    - `workdays` — data po N dniach roboczych albo liczba dni roboczych między
+      dwiema datami.
+
+    **Zakres: Polska.** `coverage` obejmuje Polskę, a `calendar` i `workdays` —
+    wyłącznie Polskę (polskie święta i polskie dni robocze). W odpowiedziach
+    kalendarza i dni roboczych `country` ma wartość `pl`.
+
+    API nie ustawia cookies i nie loguje zapytań. Odpowiedź zawiera gotowy
+    komunikat PL/EN oraz pole `credit`, które należy pokazać użytkownikowi.
+    `coverage` dodatkowo zwraca atrybucję GeoNames (CC BY 4.0).
+  contact:
+    name: moeIT — zgłoszenia i awarie API
+    email: api@moeit.eu
+    url: https://moeit.eu/api
+  license:
+    name: CC BY 4.0 (dokumentacja i przykłady)
+    url: https://creativecommons.org/licenses/by/4.0/
+  x-terms: https://moeit.eu/terms
+  x-privacy: https://moeit.eu/privacy
+
+servers:
+  - url: https://moeit.eu
+    description: Produkcja
+
+tags:
+  - name: coverage
+    description: Zasięg i dojazd
+  - name: calendar
+    description: Święta państwowe i kalendarz liturgiczny
+  - name: workdays
+    description: Dni robocze
+
+paths:
+  /api/v1/coverage:
+    get:
+      tags: [coverage]
+      operationId: getCoverage
+      summary: Odległość, zasięg i szacowany czas dojazdu
+      description: |
+        Zwraca odległość w linii prostej między kodem bazowym a sprawdzanym
+        kodem pocztowym, informację, czy adres mieści się w promieniu, oraz
+        szacowany czas dojazdu.
+      parameters:
+        - name: base
+          in: query
+          required: true
+          description: Kod pocztowy bazy, względem której liczymy odległość.
+          schema:
+            type: string
+            pattern: '^\d{2}-?\d{3}$'
+            examples: ["37-300"]
+        - name: postcode
+          in: query
+          required: true
+          description: Sprawdzany kod pocztowy.
+          schema:
+            type: string
+            pattern: '^\d{2}-?\d{3}$'
+            examples: ["39-400"]
+        - name: radius
+          in: query
+          required: false
+          description: Promień zasięgu w kilometrach.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+            examples: [60]
+        - name: lang
+          in: query
+          required: false
+          description: Język komunikatu.
+          schema:
+            type: string
+            enum: [pl, en]
+            default: pl
+      responses:
+        "200":
+          description: Odpowiedź poprawna.
+          headers:
+            Cache-Control:
+              description: "public, max-age=86400"
+              schema:
+                type: string
+            X-Robots-Tag:
+              description: noindex
+              schema:
+                type: string
+            Access-Control-Allow-Origin:
+              description: "*"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverageResponse"
+              examples:
+                pl:
+                  summary: Adres w zasięgu
+                  value:
+                    ok: true
+                    lang: pl
+                    base: "37-300"
+                    basePlace: "Leżajsk"
+                    postcode: "39-400"
+                    postcodePlace: "Żupawa"
+                    radiusKm: 60
+                    distanceKm: 57
+                    inRange: true
+                    tier: standard
+                    eta:
+                      minutes: 50
+                      speedKmh: 90
+                      roadFactor: 1.3
+                      estimate: true
+                    message: "Adres jest w zasięgu — dojazd w ok. 50 min."
+                    approximate: false
+                    uncertaintyKm: 0
+                    approximateFrom: null
+                    credit: "Dojazd: moeit.eu"
+                    attribution:
+                      text: "Dane: GeoNames (CC BY 4.0)"
+                      name: GeoNames
+                      license: CC BY 4.0
+                      licenseUrl: "https://creativecommons.org/licenses/by/4.0/"
+                      url: "https://www.geonames.org/"
+                    contact: "api@moeit.eu"
+                    dataUpdated: "2026-12-04"
+                outside:
+                  summary: Adres poza zasięgiem
+                  value:
+                    ok: true
+                    lang: pl
+                    base: "37-300"
+                    basePlace: "Leżajsk"
+                    postcode: "80-001"
+                    postcodePlace: "Gdańsk"
+                    radiusKm: 60
+                    distanceKm: 519.2
+                    inRange: false
+                    tier: outside
+                    eta: null
+                    message: "Ten adres jest poza zasięgiem (ok. 519,2 km od bazy)."
+                    approximate: false
+                    uncertaintyKm: 0
+                    approximateFrom: null
+                    credit: "Dojazd: moeit.eu"
+                    attribution:
+                      text: "Dane: GeoNames (CC BY 4.0)"
+                      name: GeoNames
+                      license: CC BY 4.0
+                      licenseUrl: "https://creativecommons.org/licenses/by/4.0/"
+                      url: "https://www.geonames.org/"
+                    contact: "api@moeit.eu"
+                    dataUpdated: "2026-12-04"
+        "400":
+          description: Nieprawidłowe dane wejściowe.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                invalid_postcode:
+                  value:
+                    ok: false
+                    error: invalid_postcode
+                    field: postcode
+                    message: "Kod pocztowy musi mieć format 37-300."
+                    contact: "api@moeit.eu"
+                    lang: pl
+                invalid_radius:
+                  value:
+                    ok: false
+                    error: invalid_radius
+                    field: radius
+                    message: "Promień musi być liczbą całkowitą od 1 do 200 km."
+                    contact: "api@moeit.eu"
+                    lang: pl
+                unknown_postcode:
+                  value:
+                    ok: false
+                    error: unknown_postcode
+                    field: base
+                    message: "Nie znam kodu bazowego: 99-999."
+                    contact: "api@moeit.eu"
+                    lang: pl
+        "503":
+          description: Dane zasięgu chwilowo niedostępne.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                ok: false
+                error: unavailable
+                field: null
+                message: "Dane zasięgu są chwilowo niedostępne."
+                contact: "api@moeit.eu"
+                lang: pl
+    options:
+      tags: [coverage]
+      operationId: preflightCoverage
+      summary: Preflight CORS
+      responses:
+        "204":
+          description: Brak treści.
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+                const: "*"
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+                const: "GET, OPTIONS"
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+                const: "Accept"
+            Access-Control-Max-Age:
+              schema:
+                type: string
+                const: "86400"
+
+  /api/v1/calendar:
+    get:
+      tags: [calendar]
+      operationId: getCalendar
+      summary: Święta państwowe albo kalendarz liturgiczny
+      description: |
+        Z `year` zwraca wszystkie dni z danego roku. Z `date` zwraca jeden dzień:
+        czy jest wolny i jakie ma święto (kalendarz publiczny) albo okres, kolor
+        i wspomnienia (kalendarz katolicki).
+
+        Daty ruchome liczy algorytm Wielkanocy (Meeus/Jones/Butcher), więc
+        odpowiedź jest poprawna dla dowolnego roku z zakresu 1900–2100.
+      parameters:
+        - name: year
+          in: query
+          required: false
+          description: Rok 1900–2100. Wymagany, gdy nie podano `date`.
+          schema:
+            type: integer
+            minimum: 1900
+            maximum: 2100
+            examples: [2027]
+        - name: date
+          in: query
+          required: false
+          description: Data `RRRR-MM-DD`. Zastępuje `year`.
+          schema:
+            type: string
+            format: date
+            examples: ["2027-04-05"]
+        - name: calendar
+          in: query
+          required: false
+          description: Zestaw reguł.
+          schema:
+            type: string
+            enum: [public, catholic]
+            default: public
+        - name: lang
+          in: query
+          required: false
+          description: Język nazw i komunikatów.
+          schema:
+            type: string
+            enum: [pl, en]
+            default: pl
+      responses:
+        "200":
+          description: Odpowiedź poprawna.
+          headers:
+            Cache-Control:
+              description: "public, max-age=86400"
+              schema:
+                type: string
+            Access-Control-Allow-Origin:
+              description: "*"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarResponse"
+              examples:
+                year:
+                  summary: Święta państwowe w 2027
+                  value:
+                    ok: true
+                    calendar: public
+                    country: pl
+                    year: 2027
+                    version: "2026.1"
+                    updated: "2026-12-05"
+                    validThrough: 2030
+                    legalBasis: "Ustawa z dnia 18 stycznia 1951 r. o dniach wolnych od pracy (Dz.U. z 2020 r. poz. 1920, z późn. zm.)"
+                    days:
+                      - date: "2027-01-01"
+                        id: nowy-rok
+                        name: "Nowy Rok"
+                        kind: public
+                        workday: false
+                        legalBasis: "art. 1 pkt 1 lit. a"
+                    credit: "Kalendarz: moeit.eu"
+                    attribution:
+                      text: "Źródło: ustawa o dniach wolnych od pracy"
+                      name: "Ustawa o dniach wolnych od pracy"
+                      url: "https://api.sejm.gov.pl/eli/acts/DU/2020/1920"
+                    contact: "api@moeit.eu"
+                day:
+                  summary: Jeden dzień
+                  value:
+                    ok: true
+                    calendar: public
+                    country: pl
+                    date: "2027-01-01"
+                    workday: false
+                    isHoliday: true
+                    holidays:
+                      - id: nowy-rok
+                        name: "Nowy Rok"
+                        kind: public
+                        legalBasis: "art. 1 pkt 1 lit. a"
+                    version: "2026.1"
+                    updated: "2026-12-05"
+                    validThrough: 2030
+                    credit: "Kalendarz: moeit.eu"
+                    attribution:
+                      text: "Źródło: ustawa o dniach wolnych od pracy"
+                      name: "Ustawa o dniach wolnych od pracy"
+                      url: "https://api.sejm.gov.pl/eli/acts/DU/2020/1920"
+                    contact: "api@moeit.eu"
+                catholic:
+                  summary: Kalendarz liturgiczny
+                  value:
+                    ok: true
+                    calendar: catholic
+                    country: pl
+                    date: "2027-03-28"
+                    season: easter
+                    seasonLabel: "Okres Wielkanocny"
+                    color: white
+                    colorLabel: "biały"
+                    celebrations:
+                      - id: wielkanoc-k
+                        name: "Wielkanoc"
+                        kind: solemnity
+                    version: "2026.2"
+                    updated: "2026-12-06"
+                    validThrough: 2100
+                    source: "General Roman Calendar"
+                    credit: "Kalendarz liturgiczny: moeit.eu"
+                    attribution:
+                      text: "Źródło: General Roman Calendar"
+                      name: "General Roman Calendar"
+                      url: null
+                    contact: "api@moeit.eu"
+        "400":
+          description: Nieprawidłowe dane wejściowe.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                invalid_calendar:
+                  value:
+                    ok: false
+                    error: invalid_calendar
+                    field: calendar
+                    message: "Kalendarz musi być public albo catholic."
+                    contact: "api@moeit.eu"
+                    lang: pl
+                invalid_date:
+                  value:
+                    ok: false
+                    error: invalid_date
+                    field: date
+                    message: "Data musi mieć format 2026-12-24."
+                    contact: "api@moeit.eu"
+                    lang: pl
+        "503":
+          description: Dane kalendarza chwilowo niedostępne.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                ok: false
+                error: unavailable
+                field: null
+                message: "Dane kalendarza są chwilowo niedostępne."
+                contact: "api@moeit.eu"
+                lang: pl
+    options:
+      tags: [calendar]
+      operationId: preflightCalendar
+      summary: Preflight CORS
+      responses:
+        "204":
+          description: Brak treści.
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+                const: "*"
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+                const: "GET, OPTIONS"
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+                const: "Accept"
+            Access-Control-Max-Age:
+              schema:
+                type: string
+                const: "86400"
+
+  /api/v1/workdays:
+    get:
+      tags: [workdays]
+      operationId: getWorkdays
+      summary: Dni robocze
+      description: |
+        Z `add` zwraca datę po N dniach roboczych. Z `to` zwraca liczbę dni
+        roboczych między `from` a `to`. Weekendy i święta państwowe są pomijane.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Data początkowa `RRRR-MM-DD`.
+          schema:
+            type: string
+            format: date
+            examples: ["2026-12-01"]
+        - name: add
+          in: query
+          required: false
+          description: Liczba dni roboczych, −3650…3650. Podaj razem z `from`, zamiast `to`.
+          schema:
+            type: integer
+            minimum: -3650
+            maximum: 3650
+            examples: [5]
+        - name: to
+          in: query
+          required: false
+          description: Data końcowa `RRRR-MM-DD`. Podaj razem z `from`, zamiast `add`.
+          schema:
+            type: string
+            format: date
+            examples: ["2026-12-31"]
+        - name: lang
+          in: query
+          required: false
+          description: Język komunikatów.
+          schema:
+            type: string
+            enum: [pl, en]
+            default: pl
+      responses:
+        "200":
+          description: Odpowiedź poprawna.
+          headers:
+            Cache-Control:
+              description: "public, max-age=86400"
+              schema:
+                type: string
+            Access-Control-Allow-Origin:
+              description: "*"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkdaysResponse"
+              examples:
+                add:
+                  summary: Data po 5 dniach roboczych
+                  value:
+                    ok: true
+                    country: pl
+                    from: "2026-12-01"
+                    add: 5
+                    date: "2026-12-08"
+                    skipped: ["2026-12-05", "2026-12-06"]
+                    skippedCount: 2
+                    version: "2026.1"
+                    updated: "2026-12-05"
+                    validThrough: 2030
+                    credit: "Dni robocze: moeit.eu"
+                    attribution:
+                      text: "Źródło: ustawa o dniach wolnych od pracy"
+                      name: "Ustawa o dniach wolnych od pracy"
+                      url: "https://api.sejm.gov.pl/eli/acts/DU/2020/1920"
+                    contact: "api@moeit.eu"
+                count:
+                  summary: Liczba dni roboczych w grudniu
+                  value:
+                    ok: true
+                    country: pl
+                    from: "2026-12-01"
+                    to: "2026-12-31"
+                    workdays: 21
+                    holidays: ["2026-12-24", "2026-12-25", "2026-12-26"]
+                    version: "2026.1"
+                    updated: "2026-12-05"
+                    validThrough: 2030
+                    credit: "Dni robocze: moeit.eu"
+                    attribution:
+                      text: "Źródło: ustawa o dniach wolnych od pracy"
+                      name: "Ustawa o dniach wolnych od pracy"
+                      url: "https://api.sejm.gov.pl/eli/acts/DU/2020/1920"
+                    contact: "api@moeit.eu"
+        "400":
+          description: Nieprawidłowe dane wejściowe.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                missing_parameter:
+                  value:
+                    ok: false
+                    error: missing_parameter
+                    field: null
+                    message: "Podaj add (liczba dni roboczych) albo to (data końcowa)."
+                    contact: "api@moeit.eu"
+                    lang: pl
+                invalid_range:
+                  value:
+                    ok: false
+                    error: invalid_range
+                    field: null
+                    message: "Podaj add albo to, nie oba naraz."
+                    contact: "api@moeit.eu"
+                    lang: pl
+        "503":
+          description: Dane kalendarza chwilowo niedostępne.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                ok: false
+                error: unavailable
+                field: null
+                message: "Dane kalendarza są chwilowo niedostępne."
+                contact: "api@moeit.eu"
+                lang: pl
+    options:
+      tags: [workdays]
+      operationId: preflightWorkdays
+      summary: Preflight CORS
+      responses:
+        "204":
+          description: Brak treści.
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+                const: "*"
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+                const: "GET, OPTIONS"
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+                const: "Accept"
+            Access-Control-Max-Age:
+              schema:
+                type: string
+                const: "86400"
+
+components:
+  schemas:
+    CoverageResponse:
+      type: object
+      required:
+        - ok
+        - lang
+        - base
+        - basePlace
+        - postcode
+        - postcodePlace
+        - radiusKm
+        - distanceKm
+        - inRange
+        - tier
+        - eta
+        - message
+        - approximate
+        - uncertaintyKm
+        - approximateFrom
+        - credit
+        - attribution
+        - contact
+        - dataUpdated
+      properties:
+        ok:
+          type: boolean
+          const: true
+        lang:
+          type: string
+          enum: [pl, en]
+        base:
+          type: string
+          description: Znormalizowany kod bazowy (z myślnikiem).
+          examples: ["37-300"]
+        basePlace:
+          type: string
+          examples: ["Leżajsk"]
+        postcode:
+          type: string
+          examples: ["39-400"]
+        postcodePlace:
+          type: string
+          examples: ["Żupawa"]
+        radiusKm:
+          type: number
+          examples: [60]
+        distanceKm:
+          type: number
+          description: Odległość w linii prostej, zaokrąglona do 0,1 km.
+          examples: [57]
+        inRange:
+          type: boolean
+        tier:
+          type: string
+          enum: [local, standard, outside]
+        eta:
+          oneOf:
+            - $ref: "#/components/schemas/Eta"
+            - type: "null"
+        message:
+          type: string
+          description: Gotowy komunikat w języku `lang`.
+        approximate:
+          type: boolean
+          description: "true, gdy położenie kodu zostało przybliżone (kod spoza bazy GeoNames)."
+        uncertaintyKm:
+          type: number
+          description: Górna granica błędu przybliżenia. 0 przy dokładnym kodzie.
+        approximateFrom:
+          oneOf:
+            - type: string
+              description: Najbliższy znany kod, na którym oparto przybliżenie.
+            - type: "null"
+        credit:
+          type: string
+          description: "Kredyt technologiczny — «Dojazd: moeit.eu» / «Coverage: moeit.eu»."
+        attribution:
+          $ref: "#/components/schemas/Attribution"
+        contact:
+          type: string
+          examples: ["api@moeit.eu"]
+        dataUpdated:
+          type: string
+          format: date
+          description: Data ostatniej aktualizacji bazy kodów.
+
+    Eta:
+      type: object
+      required: [minutes, speedKmh, roadFactor, estimate]
+      properties:
+        minutes:
+          type: number
+          description: Szacowany czas dojazdu w minutach.
+          examples: [50]
+        speedKmh:
+          type: number
+          const: 90
+        roadFactor:
+          type: number
+          const: 1.3
+        estimate:
+          type: boolean
+          const: true
+
+    Attribution:
+      type: object
+      required: [text, name, license, licenseUrl, url]
+      properties:
+        text:
+          type: string
+          description: Gotowa linia atrybucji do pokazania użytkownikowi.
+          examples: ["Dane: GeoNames (CC BY 4.0)"]
+        name:
+          type: string
+          examples: ["GeoNames"]
+        license:
+          type: string
+          examples: ["CC BY 4.0"]
+        licenseUrl:
+          type: string
+          format: uri
+          examples: ["https://creativecommons.org/licenses/by/4.0/"]
+        url:
+          type: string
+          format: uri
+          examples: ["https://www.geonames.org/"]
+
+    CalendarResponse:
+      type: object
+      required: [ok, calendar, country, version, updated, validThrough, credit, contact]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        calendar:
+          type: string
+          enum: [public, catholic]
+        country:
+          type: string
+          const: pl
+          description: Kraj danych. Zawsze `pl` — API obsługuje wyłącznie Polskę.
+        year:
+          type: integer
+          description: Obecne w trybie rocznym.
+        date:
+          type: string
+          format: date
+          description: Obecne w trybie jednodniowym.
+        workday:
+          type: boolean
+          description: Obecne dla kalendarza publicznego w trybie jednodniowym.
+        isHoliday:
+          type: boolean
+          description: Obecne dla kalendarza publicznego w trybie jednodniowym.
+        holidays:
+          type: array
+          description: Święta danego dnia (kalendarz publiczny).
+          items:
+            $ref: "#/components/schemas/CalendarEntry"
+        season:
+          type: string
+          description: Identyfikator okresu liturgicznego (kalendarz katolicki).
+          enum: [advent, christmas, ordinary, lent, triduum, easter]
+        seasonLabel:
+          type: string
+        color:
+          type: string
+          description: Kolor liturgiczny (kalendarz katolicki).
+          enum: [violet, white, green, red]
+        colorLabel:
+          type: string
+        celebrations:
+          type: array
+          description: Wspomnienia danego dnia (kalendarz katolicki).
+          items:
+            $ref: "#/components/schemas/CalendarEntry"
+        days:
+          type: array
+          description: Wszystkie dni roku (tryb roczny).
+          items:
+            $ref: "#/components/schemas/CalendarEntry"
+        version:
+          type: string
+          description: Wersja zestawu reguł.
+          examples: ["2026.1"]
+        updated:
+          type: string
+          format: date
+        validThrough:
+          type: integer
+          description: Rok, do którego reguły są potwierdzone.
+        legalBasis:
+          type: string
+          description: Podstawa prawna (kalendarz publiczny).
+        source:
+          type: string
+          description: Źródło reguł (kalendarz katolicki).
+        credit:
+          type: string
+        attribution:
+          $ref: "#/components/schemas/SourceAttribution"
+        contact:
+          type: string
+          examples: ["api@moeit.eu"]
+
+    CalendarEntry:
+      type: object
+      required: [id, name, kind]
+      properties:
+        date:
+          type: string
+          format: date
+        id:
+          type: string
+          examples: ["wigilia"]
+        name:
+          type: string
+        kind:
+          type: string
+          examples: [public, solemnity, feast, observance, commemoration]
+        workday:
+          type: boolean
+        legalBasis:
+          type: string
+        season:
+          type: string
+        color:
+          type: string
+        colorLabel:
+          type: string
+
+    WorkdaysResponse:
+      type: object
+      required: [ok, country, from, version, updated, validThrough, credit, contact]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        country:
+          type: string
+          const: pl
+          description: Kraj danych. Zawsze `pl` — API obsługuje wyłącznie Polskę.
+        from:
+          type: string
+          format: date
+        add:
+          type: integer
+          description: Obecne w trybie `add`.
+        date:
+          type: string
+          format: date
+          description: Wynikowa data w trybie `add`.
+        skipped:
+          type: array
+          description: Pominięte dni (weekendy i święta), maks. 50.
+          items:
+            type: string
+            format: date
+        skippedCount:
+          type: integer
+        to:
+          type: string
+          format: date
+          description: Obecne w trybie `to`.
+        workdays:
+          type: integer
+          description: Liczba dni roboczych w trybie `to`.
+        holidays:
+          type: array
+          description: Święta państwowe w zakresie, maks. 50.
+          items:
+            type: string
+            format: date
+        version:
+          type: string
+        updated:
+          type: string
+          format: date
+        validThrough:
+          type: integer
+        legalBasis:
+          type: string
+        credit:
+          type: string
+        attribution:
+          $ref: "#/components/schemas/SourceAttribution"
+        contact:
+          type: string
+          examples: ["api@moeit.eu"]
+
+    SourceAttribution:
+      type: object
+      required: [text, name, url]
+      properties:
+        text:
+          type: string
+          description: Gotowa linia źródła do pokazania użytkownikowi.
+        name:
+          type: string
+        url:
+          oneOf:
+            - type: string
+              format: uri
+            - type: "null"
+
+    ErrorResponse:
+      type: object
+      required: [ok, error, field, message, contact, lang]
+      properties:
+        ok:
+          type: boolean
+          const: false
+        error:
+          type: string
+          enum:
+            - invalid_postcode
+            - unknown_postcode
+            - invalid_radius
+            - invalid_calendar
+            - invalid_year
+            - invalid_date
+            - invalid_add
+            - invalid_range
+            - missing_parameter
+            - unavailable
+        field:
+          oneOf:
+            - type: string
+              enum: [base, postcode, radius, calendar, year, date, from, to, add]
+            - type: "null"
+          description: Pole, którego dotyczy błąd (albo `null`).
+        message:
+          type: string
+          description: Komunikat w języku `lang`.
+        contact:
+          type: string
+          examples: ["api@moeit.eu"]
+        lang:
+          type: string
+          enum: [pl, en]

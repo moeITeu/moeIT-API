@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Przykład widgetu — Zasięg i dojazd</title>
+
+  <style>
+    :root {
+      --accent-primary: #0056b3;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      max-width: 42rem;
+      margin: 0 auto;
+      padding: 2rem 1.25rem;
+      line-height: 1.6;
+      color: #1a202c;
+      background: #fff;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 0.25rem;
+    }
+
+    p.lead {
+      color: #4a5568;
+      margin-top: 0;
+    }
+
+    .moeit-coverage {
+      margin-top: 2rem;
+      padding: 1.5rem;
+      border: 1px solid #e2e8f0;
+      border-radius: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>Sprawdź, czy dojedziemy</h1>
+  <p class="lead">Podaj kod pocztowy — pokażemy, czy jesteśmy w zasięgu.</p>
+
+  <!-- Widget: dwie linijki, więcej nie trzeba. -->
+  <div class="moeit-coverage"
+       data-base="37-300"
+       data-radius="60"
+       data-phone="+48 600 000 000"
+       data-lang="pl"></div>
+  <script src="https://moeit.eu/coverage-widget.js?v=2" defer></script>
+
+  <!--
+    Uwagi:
+    1. Widget sam pokazuje kredyt „Dojazd: moeit.eu” i atrybucję „Dane: GeoNames (CC BY 4.0)”.
+    2. Widget nie używa cookies ani localStorage.
+    3. W polityce prywatności strony dopisz informację, że zapytanie trafia do moeit.eu.
+    4. Jeśli strona ma restrykcyjne CSP, dodaj:
+       script-src 'self' https://moeit.eu;
+       connect-src 'self' https://moeit.eu;
+       style-src 'self' 'unsafe-inline';
+  -->
+</body>
+</html>
